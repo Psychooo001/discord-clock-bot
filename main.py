@@ -124,5 +124,33 @@ async def reactemoji(
             ephemeral=True
         )
 
+@tree.command(
+    name="sendtext",
+    description="Send text directly into the channel"
+)
+@app_commands.describe(
+    text="The message you want the bot to send"
+)
+async def sendtext(
+    interaction: discord.Interaction,
+    text: str
+):
+    if len(text) > 2000:
+        await interaction.response.send_message(
+            "Your text is too long. Discord allows up to 2000 characters.",
+            ephemeral=True
+        )
+        return
+
+    await interaction.response.send_message(
+        "Message sent!",
+        ephemeral=True
+    )
+
+    await interaction.channel.send(
+        text,
+        allowed_mentions=discord.AllowedMentions.none()
+    )
+
 
 client.run(TOKEN)
