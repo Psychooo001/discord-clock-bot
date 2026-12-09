@@ -1,9 +1,10 @@
 
+
 import os
 import discord
 from discord import app_commands
 
-# Get your bot token from the hosting service's environment variables
+# Bot token from bot-hosting.net environment variables
 TOKEN = os.environ["DISCORD_TOKEN"]
 
 intents = discord.Intents.default()
@@ -11,43 +12,39 @@ intents = discord.Intents.default()
 client = discord.Client(intents=intents)
 tree = app_commands.CommandTree(client)
 
-# Unicode alphabet symbols
+# Unicode alphabet reactions
 emoji_map = {
     chr(letter): chr(0x1F1E6 + letter - ord("a"))
     for letter in range(ord("a"), ord("z") + 1)
 }
 
-# Blank box for spaces
+# Space reaction
 emoji_map[" "] = "⬜"
 
-# Number symbols
-emoji_map.update({
-    "0": "0️⃣",
-    "1": "1️⃣",
-    "2": "2️⃣",
-    "3": "3️⃣",
-    "4": "4️⃣",
-    "5": "5️⃣",
-    "6": "6️⃣",
-    "7": "7️⃣",
-    "8": "8️⃣",
-    "9": "9️⃣"
-})
+# Number reactions
+for number in range(10):
+    emoji_map[str(number)] = f"{number}\uFE0F\u20E3"
 
 
+# Register slash commands when bot starts
 @client.event
 async def on_ready():
-    await tree.sync()
-    print(f"Bot online: {client.user}")
+    try:
+        synced = await tree.sync()
+        print(f"Synced {len(synced)} slash commands.")
+        print(f"Bot online: {client.user}")
+    except Exception as error:
+        print(f"Command sync error: {error}")
 
 
+# COMMAND 1: Add reactions to an existing message
 @tree.command(
     name="reactemoji",
-    description="Add alphabet reactions to an existing message"
+    description="Add Unicode reactions to an existing message"
 )
 @app_commands.describe(
     message_id="ID of the existing message",
-    text="Text to convert into letter reactions"
+    text="Text to convert into reactions"
 )
 async def reactemoji(
     interaction: discord.Interaction,
@@ -63,23 +60,21 @@ async def reactemoji(
 
         if channel is None:
             await interaction.followup.send(
-                "Could not find this channel.",
+                "Channel not found.",
                 ephemeral=True
             )
             return
 
-        # Fetch the existing message
         message = await channel.fetch_message(msg_id)
 
-        # Add reactions for each character in order
         added = 0
-        skipped = []
+        skipped = 0
 
         for char in text.lower():
             emoji = emoji_map.get(char)
 
             if emoji is None:
-                skipped.append(char)
+                skipped += 1
                 continue
 
             try:
@@ -87,16 +82,11 @@ async def reactemoji(
                 added += 1
 
             except discord.HTTPException:
-                # Continue if Discord rejects a reaction
-                skipped.append(char)
-
-        result = f"Finished! Processed {added} reactions."
-
-        if skipped:
-            result += "\nSome characters were skipped or could not be added."
+                skipped += 1
 
         await interaction.followup.send(
-            result,
+            f"Finished! Added {added} reactions. "
+            f"Skipped {skipped} characters.",
             ephemeral=True
         )
 
@@ -108,13 +98,14 @@ async def reactemoji(
 
     except discord.NotFound:
         await interaction.followup.send(
-            "Message not found. Check the message ID.",
+            "Message not found.",
             ephemeral=True
         )
 
     except discord.Forbidden:
         await interaction.followup.send(
-            "I need View Channel, Read Message History, and Add Reactions permissions.",
+            "The bot needs View Channel, Read Message History "
+            "and Add Reactions permissions.",
             ephemeral=True
         )
 
@@ -124,12 +115,14 @@ async def reactemoji(
             ephemeral=True
         )
 
+
+# COMMAND 2: Send text directly into the channel
 @tree.command(
     name="sendtext",
-    description="Send text directly into the channel"
+    description="Send your text directly into the channel"
 )
 @app_commands.describe(
-    text="The message you want the bot to send"
+    text="The text you want the bot to send"
 )
 async def sendtext(
     interaction: discord.Interaction,
@@ -137,20 +130,41 @@ async def sendtext(
 ):
     if len(text) > 2000:
         await interaction.response.send_message(
-            "Your text is too long. Discord allows up to 2000 characters.",
+            "Your text is too long. Maximum is 2000 characters.",
             ephemeral=True
         )
         return
 
-    await interaction.response.send_message(
-        "Message sent!",
-        ephemeral=True
-    )
+    if interaction.channel is None:
+        await interaction.response.send_message(
+            "Channel not found.",
+            ephemeral=True
+        )
+        return
 
-    await interaction.channel.send(
-        text,
-        allowed_mentions=discord.AllowedMentions.none()
-    )
+    try:
+        await interaction.channel.send(
+            text,
+            allowed_mentions=discord.AllowedMentions.none()
+        )
+
+        await interaction.response.send_message(
+            "Your text has been sent!",
+            ephemeral=True
+        )
+
+    except discord.Forbidden:
+        await interaction.response.send_message(
+            "The bot needs permission to send messages.",
+            ephemeral=True
+        )
+
+    except discord.HTTPException:
+        await interaction.response.send_message(
+            "Could not send your message.",
+            ephemeral=True
+        )
 
 
+# Start bot
 client.run(TOKEN)
